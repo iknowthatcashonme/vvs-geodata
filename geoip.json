@@ -1,0 +1,9 @@
+{
+  "input": [
+    {"type":"v2rayGeoIPDat", "action":"add", "args":{"uri":"xtls.dat", "wantedList":["private","ru"]}},
+    {"type":"text", "action":"add", "args":{"inputDir":"networks"}}
+  ],
+  "output": [
+    {"type":"v2rayGeoIPDat", "action":"output", "args":{"outputDir":"dist","outputName":"geoip.dat","wantedList":["private","ru","vvs-proxy","vvs-direct"]}}
+  ]
+}

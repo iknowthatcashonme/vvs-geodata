@@ -1,0 +1,5 @@
+[{
+  "name": "geosite.dat",
+  "mode": "allowlist",
+  "lists": ["private", "category-ru", "youtube", "tiktok", "vvs-proxy", "vvs-direct", "vvs-block"]
+}]

@@ -1,0 +1,50 @@
+name: Ежедневный выпуск
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  push:
+    branches: [main]
+    paths: ['domains/**', 'networks/**', '*.json', 'build.sh', '.github/workflows/release.yml']
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Собрать инструменты V2Fly
+        run: |
+          curl -fsSL --retry 3 https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$RUNNER_TEMP/go.tgz"
+          cd "$RUNNER_TEMP"
+          echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go.tgz' | sha256sum -c -
+          tar xzf go.tgz
+          export PATH="$RUNNER_TEMP/go/bin:$PATH"
+          unset GOROOT
+          mkdir bin
+          for pair in domain-list-community:6b562c47662274fd1c274e0ff6add469d31e3d14 geoip:bd11b354751ae8b63d3d1b4f9a5d9b8a64da997f; do
+            repo="${pair%:*}"
+            git init -q "$repo"
+            git -C "$repo" fetch --depth 1 "https://github.com/v2fly/$repo.git" "${pair#*:}"
+            git -C "$repo" checkout -q FETCH_HEAD
+            (cd "$repo" && go build -o "../bin/$repo" .)
+          done
+          mv bin/domain-list-community bin/dlc
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Собрать базы из актуальных списков
+        run: |
+          git clone --depth 1 https://github.com/v2fly/domain-list-community.git "$RUNNER_TEMP/lists"
+          cp -r "$RUNNER_TEMP/lists/data" data
+          curl --retry 3 -fsSL https://github.com/XTLS/Xray-rules-dat/releases/latest/download/geoip-full.dat -o xtls.dat
+          bash build.sh
+          git -C "$RUNNER_TEMP/lists" rev-parse HEAD > sources.txt
+          sha256sum xtls.dat dist/*.dat >> sources.txt
+      - name: Опубликовать обе базы
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" dist/geosite.dat dist/geoip.dat --latest --target "$GITHUB_SHA" --title "$tag" --notes-file sources.txt
